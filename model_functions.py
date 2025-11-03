@@ -110,7 +110,7 @@ def hydraulic_fitting(PQH_inputs, H_design, n_iterations=3000):
     P_model_corr = model_fun(best_params)
 
     print("Optimization complete.")
-    print(f"Best cost: {result.fun:.4f}")
+    print(f"Best value: {result.fun:.4f}")
 
     # --- Convergence plot ---
     if cost_history:
@@ -413,3 +413,74 @@ def plot_head_loss_curve(best_params, PQH_inputs):
     plt.show()
 
     return {"Discharge": Q, "Head_Loss": H_loss}
+
+
+# %%
+
+
+from scipy.optimize import curve_fit
+
+def fit_tailwater(df, plot=True):
+    """
+    Fits a power-law regression between TailWater elevation and Discharge.
+
+    Model form:
+        TailWater = a * (Discharge ** b) + c
+
+    Parameters
+    ----------
+    df : pandas.DataFrame
+        Must contain columns ['Discharge', 'TailWater'].
+    plot : bool, optional
+        If True, plots observed vs fitted curve.
+
+    Returns
+    -------
+    popt : tuple
+        Optimal parameters (a, b, c).
+    tailwater_pred : ndarray
+        Fitted tailwater elevations for the observed discharge values.
+    """
+
+    # Clean input data
+    data = df.dropna(subset=["Discharge", "TailWater"]).copy()
+    Q = data["Discharge"].values
+    TW = data["TailWater"].values
+
+    # Define power-law function
+    def power_law(Q, a, b, c):
+        return a * (Q ** b) + c
+
+    # Initial parameter guesses
+    a0 = 0.001
+    b0 = 0.5
+    c0 = np.min(TW)
+    p0 = [a0, b0, c0]
+
+    # Fit power-law model using nonlinear least squares
+    popt, pcov = curve_fit(power_law, Q, TW, p0=p0, maxfev=10000)
+    a, b, c = popt
+
+    # Predict fitted tailwater elevations
+    tailwater_pred = power_law(Q, a, b, c)
+
+    # Optional plot
+    if plot:
+        Q_sorted = np.linspace(Q.min(), Q.max(), 300)
+        TW_fit = power_law(Q_sorted, a, b, c)
+
+        plt.figure(figsize=(8, 5))
+        plt.scatter(Q, TW, color="tab:gray", alpha=0.6, label="Observed data")
+        plt.plot(Q_sorted, TW_fit, color="tab:red", lw=2.5, label="TailWater curve fit")
+        plt.xlabel("Discharge (m³/s)", fontsize=20)
+        plt.ylabel("Tailwater Elevation (m)", fontsize=20)
+        plt.title("Tailwater–Discharge Relationship", fontsize=20, weight="bold")
+        plt.legend(fontsize=18, loc="best", frameon=True)
+        plt.grid(True, alpha=0.3)
+        plt.tight_layout()
+        plt.show()
+
+    # Print coefficients
+    print(f"Fitted Parameters: a = {a:.5f}, b = {b:.3f}, c = {c:.3f}")
+
+    return popt, tailwater_pred
